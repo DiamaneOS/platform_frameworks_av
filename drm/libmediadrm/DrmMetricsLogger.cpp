@@ -47,7 +47,8 @@ std::string getWidevineProvisioningProxyUrl(std::string_view pluginUrl) {
     const auto suffixStart = url.find_first_of("/?", hostStart);
     if (hostStart == url.size() || suffixStart == hostStart) return {};
 
-    url.replace(0, suffixStart, "https://widevineprovisioning.grapheneos.org");
+    // DiamaneOS: the proxy choice uses the DiamaneOS proxy.
+    url.replace(0, suffixStart, "https://widevineprovisioning.diamaneos.de");
     return url;
 }
 
