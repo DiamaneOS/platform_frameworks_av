@@ -35,6 +35,7 @@
 #include <aidl/android/media/IAidlGraphicBufferSource.h>
 #include <aidl/android/media/IAidlBufferSource.h>
 #include <android/IOMXBufferSource.h>
+#include <android/hardware_buffer.h>
 #include <android/hardware/media/omx/1.0/IGraphicBufferSource.h>
 #include <android/hardware/media/omx/1.0/IOmx.h>
 #include <android-base/properties.h>
@@ -1635,6 +1636,28 @@ void CCodec::configure(const sp<AMessage> &msg) {
                                 "using default %splanar color format", prefix);
                     } else {
                         format = COLOR_FormatSurface;
+                        // A consumer that reads the frames with the CPU as YUV_420_888 or P010
+                        // (an ImageReader) needs a layout the CPU can read. Ask the decoder for
+                        // that format, so it does not pick a compressed layout. Display, GPU-only,
+                        // protected, secure and tunneled outputs keep the surface default.
+                        int consumerFormat = 0;
+                        uint64_t consumerUsage = 0;
+                        if (!config->mTunneled
+                                && comp->getName().find(".secure") == std::string::npos
+                                && surface->query(NATIVE_WINDOW_FORMAT, &consumerFormat) == OK
+                                && surface->getConsumerUsage(&consumerUsage) == OK
+                                && (consumerUsage & AHARDWAREBUFFER_USAGE_CPU_READ_MASK) != 0
+                                && (consumerUsage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT) == 0) {
+                            if (consumerFormat == HAL_PIXEL_FORMAT_YCBCR_420_888) {
+                                format = COLOR_FormatYUV420Flexible;
+                            } else if (consumerFormat == HAL_PIXEL_FORMAT_YCBCR_P010) {
+                                format = COLOR_FormatYUVP010;
+                            }
+                            if (format != COLOR_FormatSurface) {
+                                ALOGD("Surface consumer reads with the CPU: using color format %#x",
+                                        format);
+                            }
+                        }
                     }
                     defaultColorFormat = format;
                 }
